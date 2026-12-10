@@ -3,10 +3,12 @@ local hasSocket,socket=pcall(require,"socket.socket")
 local hasMime,mime=pcall(require,"mime")
 local host,port="127.0.0.1",48158
 local setupMessage="Audi Display Manager is offline. Open the optional desktop app to use this screen."
-local vehicleId,site,request,inputRequest,pendingInput
+local vehicleId,site,request,inputRequest
+local inputs={}
 local closePending,closeConnection
 local nextFrame=0
 local lastFrame="0"
+local lastEdit="0"
 local lastMessage
 
 local function closeRequest()
@@ -18,9 +20,22 @@ local function reset()
   closeRequest()
   if inputRequest then inputRequest.client:close() end
   inputRequest=nil
-  vehicleId,site,pendingInput,lastMessage=nil,nil,nil,nil
+  vehicleId,site,lastMessage=nil,nil,nil
+  inputs={}
   nextFrame=0
   lastFrame="0"
+  lastEdit="0"
+end
+
+local function enqueue(item)
+  local last=inputs[#inputs]
+  if last and item.type=="scroll" and last.type=="scroll" then
+    last.delta=math.max(-600,math.min(600,last.delta+item.delta))
+  elseif last and item.type=="type" and last.type=="type" and #last.query+#item.query<=256 then
+    last.query=last.query..item.query
+  elseif #inputs<64 then
+    inputs[#inputs+1]=item
+  end
 end
 
 local function send(vehicle,data)
@@ -54,16 +69,22 @@ local function input(id,kind,x,y,delta)
     not (x>=0 and x<786 and y>=0 and y<326) then return end
   if kind~="click" and not (site=="browser" and (kind=="back" or kind=="home" or kind=="reload"))
     and not (kind=="scroll" and type(delta)=="number" and math.abs(delta)<=600) then return end
-  if kind=="scroll" and pendingInput and pendingInput.type=="scroll" then
-    delta=math.max(-600,math.min(600,pendingInput.delta+delta))
-  end
-  pendingInput={type=kind,x=x,y=y,delta=kind=="scroll" and delta or nil}
+  enqueue({type=kind,x=x,y=y,delta=kind=="scroll" and delta or nil})
 end
 
 local function navigate(id,query,typing)
   if id~=vehicleId or type(query)~="string" or #query>256 or not query:match("^[%g ]+$") then return end
   if typing==true and site~="browser" then return end
-  pendingInput={type=typing==true and "type" or "search",query=query}
+  enqueue({type=typing==true and "type" or "search",query=query})
+end
+
+local function key(id,kind,text)
+  if id~=vehicleId or site=="music" then return end
+  if kind=="type" and type(text)=="string" and #text>0 and #text<=16 and not text:find("[%z\1-\31]") then
+    enqueue({type="type",query=text})
+  elseif kind=="enter" or kind=="backspace" then
+    enqueue({type=kind})
+  end
 end
 
 local function startRequest(now,provider,body,closing)
@@ -77,7 +98,7 @@ local function startRequest(now,provider,body,closing)
   end
   local head=closing and "POST /close HTTP/1.0\r\n" or body and "POST /input HTTP/1.0\r\n" or "GET /frame HTTP/1.0\r\n"
   local data=head.."Host: 127.0.0.1:48158\r\nOrigin: local://local\r\nX-Audi-E5: "..provider.."\r\nConnection: close\r\n"
-  if not body then data=data.."X-Audi-Frame: "..lastFrame.."\r\n" end
+  if not body then data=data.."X-Audi-Frame: "..lastFrame.."\r\nX-Audi-Edit: "..lastEdit.."\r\n" end
   if body then data=data.."Content-Type: application/json\r\nContent-Length: "..#body.."\r\n" end
   return {client=client,out=data.."\r\n"..(body or ""),offset=1,body="",deadline=now+3}
 end
@@ -107,12 +128,13 @@ local function exchange(connection,now)
       local audio=rawHeaders:match("\r\nX%-Audi%-Audio:%s*([%w+/=]+)")
       if audio and #audio>12000 then audio=nil end
       local code=tonumber(headers:match("^http/%d%.%d%s+(%d+)"))
+      local edit,focused=headers:match("\r\nx%-audi%-edit:%s*(%d+),(%a+)")
 
       if code==200 and headers:find("content-type: image/jpeg",1,true) and body:sub(1,2)=="\255\216" then
         lastFrame=headers:match("\r\nx%-audi%-frame:%s*(%d+)") or "0"
-        return true,body,audio
+        return true,body,audio,edit,focused
       end
-      if code==204 then return true,nil,audio end
+      if code==204 then return true,nil,audio,edit,focused end
       if code==403 then return false,setupMessage end
       if (code==502 or code==503) and #body>0 and #body<=200 then return false,body end
       return false,"The local helper returned an invalid response."
@@ -149,9 +171,8 @@ local function onUpdate()
     return
   end
   local now=socket.gettime()
-  if not inputRequest and pendingInput then
-    local ok,result=pcall(startRequest,now,site,jsonEncode(pendingInput))
-    pendingInput=nil
+  if not inputRequest and #inputs>0 then
+    local ok,result=pcall(startRequest,now,site,jsonEncode(table.remove(inputs,1)))
     if ok then inputRequest=result end
   end
   if inputRequest then
@@ -173,15 +194,16 @@ local function onUpdate()
     end
     request=result
   end
-  local ok,done,body,audio=pcall(exchange,request,now)
+  local ok,done,body,audio,edit,focused=pcall(exchange,request,now)
   if not ok then
     done,body=false,"BeamNG could not use the local helper connection."
   end
   if done==nil then return end
   closeRequest()
-  if done and (body or audio) then
+  if done and (body or audio or edit) then
+    if edit then lastEdit=edit end
     lastMessage=nil
-    send(vehicle,{jpeg=body and (mime.b64(body)),pcm=audio})
+    send(vehicle,{jpeg=body and (mime.b64(body)),pcm=audio,edit=edit,focused=focused=="true"})
   elseif not done then
     status(vehicle,body)
   end
@@ -191,6 +213,7 @@ end
 M.setOpen=setOpen
 M.input=input
 M.navigate=navigate
+M.key=key
 M.onUpdate=onUpdate
 M.onExtensionUnloaded=function()
   if closeConnection then closeConnection.client:close() end

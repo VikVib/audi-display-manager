@@ -58,6 +58,16 @@ button img, .track img { width: 19px; height: 19px; }
 button:not(.secondary) img { filter: invert(1); }
 .track-row { margin-top: 14px; flex-wrap: wrap; }
 .track { flex: 1 1 160px; min-height: 36px; overflow-wrap: anywhere; }
+.library-tracks { display:grid; gap:4px; max-height:44vh; overflow:auto; list-style:none; padding:0; }
+.library-tracks button { width:100%; justify-content:flex-start; text-align:left; }
+.library-tracks button[aria-pressed="true"] { border-color:#82b4ff; background:#36485d; }
+.library-tracks img { width:32px; height:32px; object-fit:cover; border-radius:4px; }
+#track-title { font:inherit; min-width:140px; flex:1; background:#171b20; border:1px solid var(--edge); border-radius:6px; padding:8px; }
+#import-progress { width:100%; margin-top:12px; accent-color:#97c0f6; }
+.music-view .library-tracks { max-height:145px; }
+.music-view .track-row { margin-top:0; }
+.music-cover { width:62px; height:62px; border-radius:8px; object-fit:cover; }
+.music-view { padding:18px 26px; }
 #stop, #uninstall { display: inline-flex; margin-top: 14px; }
 #uninstall { margin-left: 6px; }
 #feedback { margin-top: 12px; min-height: 1.4em; }

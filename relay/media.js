@@ -4,6 +4,16 @@
     document.documentElement.style.zoom = "0.8";
   }, {once:true});
 
+  const textBox = field => Boolean(field instanceof HTMLElement &&
+    (field.isContentEditable || field.matches("textarea,input:not([type]),input[type=text],input[type=search],input[type=url]")) &&
+    !field.readOnly && !field.disabled);
+  const reportFocus = () => window.audie5TextFocus(textBox(document.activeElement) ? "1" : "0");
+  document.addEventListener("focusin", reportFocus, true);
+  document.addEventListener("focusout", () => queueMicrotask(reportFocus), true);
+  document.addEventListener("click", event => {
+    if (textBox(event.target)) reportFocus();
+  }, true);
+
   let context, source, sampler, gate, active;
   function disconnect() {
     source?.disconnect();

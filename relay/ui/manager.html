@@ -28,11 +28,22 @@
     </section>
     <section id="page-music" aria-label="Music" hidden>
       <div class="track-row">
-        <div class="track"><img src="icons/music.png" alt=""><span id="track">No file selected</span></div>
-        <button id="add"><img src="icons/add.png" alt="">Add music</button>
-        <button id="clear" class="secondary" disabled><img src="icons/trash.png" alt="">Clear</button>
+        <div class="track"><img src="icons/music.png" alt=""><span id="library-info">Music library</span></div>
+        <button id="rescan" class="secondary">Find Audi ZIP</button>
+        <button id="add-folder" class="secondary"><img src="icons/add.png" alt="">Add folder</button>
+        <button id="add"><img src="icons/add.png" alt="">Add files</button>
       </div>
-      <input id="audio" type="file" accept=".mp3,.wav,.ogg,.flac,.m4a,.opus" hidden>
+      <progress id="import-progress" hidden aria-label="Importing music"></progress>
+      <ul id="library-tracks" class="library-tracks" aria-label="Tracks"></ul>
+      <div class="track-row" id="track-editor" hidden>
+        <input id="track-title" aria-label="Track title" maxlength="240">
+        <button id="save-title">Save title</button>
+        <button id="set-cover" class="secondary">Set cover</button>
+        <button id="remove-track" class="secondary"><img src="icons/trash.png" alt="">Remove</button>
+      </div>
+      <input id="audio" type="file" accept=".mp3,.wav,.ogg,.flac,.m4a,.opus,.aac" multiple hidden>
+      <input id="audio-folder" type="file" webkitdirectory multiple hidden>
+      <input id="cover-file" type="file" accept=".png,.jpg,.jpeg" hidden>
     </section>
     <section id="page-settings" aria-label="Settings" hidden>
       <button id="stop" class="secondary"><img src="icons/trash.png" alt="">Clear session and exit</button>

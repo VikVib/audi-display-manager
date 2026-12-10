@@ -33,6 +33,7 @@ import (
 	"github.com/chromedp/cdproto/page"
 	cdpruntime "github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 const (
@@ -58,18 +59,20 @@ func startupError(message string) {
 }
 
 type relay struct {
-	provider string
-	musicURL string
-	mu       sync.Mutex
-	browsers sync.WaitGroup
-	frame    []byte
-	audio    []byte
-	sequence uint64
-	ready    chan struct{}
-	session  *session
-	problem  string
-	attempt  int
-	lastSeen time.Time
+	provider     string
+	musicURL     string
+	mu           sync.Mutex
+	browsers     sync.WaitGroup
+	frame        []byte
+	audio        []byte
+	sequence     uint64
+	ready        chan struct{}
+	session      *session
+	problem      string
+	editSequence uint64
+	editing      bool
+	attempt      int
+	lastSeen     time.Time
 }
 
 type session struct {
@@ -323,6 +326,17 @@ func (r *relay) runBrowser(parent context.Context, s *session) {
 				}
 			}()
 		case *cdpruntime.EventBindingCalled:
+			if e.Name == "audie5TextFocus" && r.provider != "music" && (e.Payload == "0" || e.Payload == "1") {
+				r.mu.Lock()
+				focused := e.Payload == "1"
+				if r.session == s && (focused || r.editing != focused) {
+					r.editing = focused
+					r.editSequence++
+					r.notify()
+				}
+				r.mu.Unlock()
+				break
+			}
 			if e.Name != "audie5VideoAudio" || len(e.Payload) != base64.StdEncoding.EncodedLen(audioChunkBytes) {
 				break
 			}
@@ -345,6 +359,7 @@ func (r *relay) runBrowser(parent context.Context, s *session) {
 		emulation.SetDeviceMetricsOverride(width, height, .8, false),
 		cdpruntime.Enable(),
 		cdpruntime.AddBinding("audie5VideoAudio"),
+		cdpruntime.AddBinding("audie5TextFocus"),
 		fetch.Enable().WithPatterns([]*fetch.RequestPattern{{ResourceType: network.ResourceTypeDocument}}),
 		chromedp.ActionFunc(func(ctx context.Context) error {
 			_, err := page.AddScriptToEvaluateOnNewDocument(mediaScript + `
@@ -432,6 +447,8 @@ func (r *relay) closeBrowser() {
 		r.session.cancel()
 	}
 	r.session, r.frame, r.audio, r.problem = nil, nil, nil, ""
+	r.editSequence++
+	r.editing = false
 	r.notify()
 }
 
@@ -446,11 +463,13 @@ func (r *relay) idle() {
 func (r *relay) serveFrame(ctx context.Context, w http.ResponseWriter, req *http.Request) {
 	r.start(ctx)
 	since, _ := strconv.ParseUint(req.Header.Get("X-Audi-Frame"), 10, 64)
+	editSince, _ := strconv.ParseUint(req.Header.Get("X-Audi-Edit"), 10, 64)
 	deadline := time.NewTimer(250 * time.Millisecond)
 	defer deadline.Stop()
 	for {
 		r.mu.Lock()
 		frame, sequence, problem, ready := r.frame, r.sequence, r.problem, r.ready
+		editSeq, editing := r.editSequence, r.editing
 		audio := r.audio
 		r.audio = nil
 		r.mu.Unlock()
@@ -461,6 +480,9 @@ func (r *relay) serveFrame(ctx context.Context, w http.ResponseWriter, req *http
 		if len(audio) > 0 {
 			w.Header().Set("X-Audi-Audio", base64.StdEncoding.EncodeToString(audio))
 		}
+		if editSeq != editSince {
+			w.Header().Set("X-Audi-Edit", strconv.FormatUint(editSeq, 10)+","+strconv.FormatBool(editing))
+		}
 		if len(frame) > 0 && sequence != since {
 			w.Header().Set("Content-Type", "image/jpeg")
 			w.Header().Set("Content-Length", strconv.Itoa(len(frame)))
@@ -468,7 +490,7 @@ func (r *relay) serveFrame(ctx context.Context, w http.ResponseWriter, req *http
 			_, _ = w.Write(frame)
 			return
 		}
-		if len(audio) > 0 {
+		if len(audio) > 0 || editSeq != editSince {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -507,19 +529,26 @@ func (r *relay) serveInput(w http.ResponseWriter, req *http.Request) {
 	defer cancel()
 	var err error
 	switch t.Type {
-	case "type":
-		text := strings.TrimSpace(t.Query)
-		if r.provider != "browser" || text == "" || len(text) > 256 {
+	case "type", "backspace", "enter":
+		text := t.Query
+		if r.provider == "music" || (t.Type == "type" && (text == "" || len(text) > 256)) {
 			http.Error(w, "Invalid text input.", http.StatusBadRequest)
 			return
 		}
 		var editable bool
 		err = chromedp.Run(ctx, chromedp.Evaluate(`(() => {
 			const field = document.activeElement;
-			return Boolean(field && (field.isContentEditable || field.matches("textarea,input:not([type]),input[type=text],input[type=search]")));
+			return Boolean(field && !field.readOnly && !field.disabled && (field.isContentEditable || field.matches("textarea,input:not([type]),input[type=text],input[type=search],input[type=url]")));
 		})()`, &editable))
 		if err == nil && editable {
-			err = chromedp.Run(ctx, input.InsertText(text))
+			switch t.Type {
+			case "type":
+				err = chromedp.Run(ctx, input.InsertText(text))
+			case "backspace":
+				err = chromedp.Run(ctx, chromedp.KeyEvent(kb.Backspace))
+			case "enter":
+				err = chromedp.Run(ctx, chromedp.KeyEvent(kb.Enter))
+			}
 		}
 	case "back", "reload", "home":
 		if r.provider != "browser" {

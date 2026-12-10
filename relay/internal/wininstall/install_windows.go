@@ -20,7 +20,7 @@ import (
 )
 
 const Name = "Audi Display Manager"
-const version = "1.3.0"
+const version = "1.0.0"
 const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\AudiDisplayManager`
 
 func AppPath() (string, error) {

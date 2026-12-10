@@ -9,12 +9,16 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 
 	"audi-display-manager/internal/branding"
+	"audi-display-manager/internal/carmod"
 	"audi-display-manager/internal/wininstall"
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
+	"github.com/lxn/win"
 )
 
 //go:embed manager.exe.gz
@@ -78,6 +82,7 @@ func runSetup() error {
 			walk.MsgBox(window, "Audi Display Manager Setup", err.Error(), walk.MsgBoxOK|walk.MsgBoxIconError)
 			return
 		}
+		offerAudiCleanup(window)
 		if openAfter.Checked {
 			command := exec.Command(path,"--quiet-if-running")
 			if err = command.Start(); err != nil {
@@ -126,4 +131,19 @@ func runSetup() error {
 	install.Init()
 	window.Run()
 	return nil
+}
+
+func offerAudiCleanup(owner walk.Form) {
+	copies:=carmod.Find(carmod.Directories())
+	if len(copies)<2 {return}
+	keep:=copies[0].Path
+	list:=make([]string,0,len(copies)-1)
+	for _,archive:=range copies[1:] {list=append(list,archive.Path)}
+	message:="Keep this Audi archive:\n"+keep+"\n\nMove these other Audi E5 archives to the Recycle Bin?\n"+strings.Join(list,"\n")
+	if walk.MsgBox(owner,"Older Audi E5 copies",message,walk.MsgBoxYesNo|walk.MsgBoxDefButton2|walk.MsgBoxIconQuestion)!=win.IDYES {return}
+	for _,path:=range list {
+		if err:=wininstall.RecycleOldAudiCopy(path,keep);err!=nil {
+			walk.MsgBox(owner,"Audi archive could not be removed",filepath.Base(path)+"\n"+err.Error(),walk.MsgBoxOK|walk.MsgBoxIconWarning)
+		}
+	}
 }

@@ -7,8 +7,11 @@
   <script defer src="music.js"></script>
 </head>
 <body class="music-view">
-  <h1>Music</h1>
-  <p id="track">Choose a file in Audi Display Manager.</p>
+  <div class="track-row">
+    <img id="cover" class="music-cover" alt="" hidden>
+    <div><h1>Music</h1><p id="track">No tracks in the library.</p></div>
+  </div>
   <audio controls hidden></audio>
+  <ul id="tracks" class="library-tracks" aria-label="Music library"></ul>
 </body>
 </html>

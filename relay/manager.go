@@ -33,8 +33,7 @@ type displayManager struct {
 	windowClosed chan struct{}
 	windowSeen   time.Time
 	mu           sync.RWMutex
-	track, title string
-	revision     string
+	library      *musicLibrary
 }
 
 func startManager(ctx context.Context, rendezvous string, sites map[string]*relay, stop func()) (*displayManager, error) {
@@ -55,6 +54,22 @@ func startManager(ctx context.Context, rendezvous string, sites map[string]*rela
 	}
 	origin := "http://" + listener.Addr().String()
 	m := &displayManager{folder: folder, url: origin, game: "/" + hex.EncodeToString(key[:24]) + "/", guest: "/" + hex.EncodeToString(key[24:]) + "/", stop: stop}
+	libraryDir := filepath.Join(folder, "library")
+	if rendezvous == "" {
+		config, err := os.UserConfigDir()
+		if err != nil {
+			listener.Close()
+			os.Remove(folder)
+			return nil, err
+		}
+		libraryDir = filepath.Join(config, "Audi Display Manager", "Music")
+	}
+	m.library, err = openLibrary(libraryDir)
+	if err != nil {
+		listener.Close()
+		_ = os.RemoveAll(folder)
+		return nil, err
+	}
 	ui, err := fs.Sub(managerFiles, "ui")
 	if err != nil {
 		listener.Close()
@@ -167,10 +182,13 @@ func (m *displayManager) handleManager(w http.ResponseWriter, r *http.Request, s
 		files.ServeHTTP(w, r)
 		return
 	}
+	if r.Method == "GET" && name == "api/cover" {
+		m.library.serveFile(w, r, true)
+		return
+	}
 	if r.Method == "GET" && name == "api/status" {
 		m.mu.Lock()
 		m.windowSeen = time.Now()
-		title := m.title
 		m.mu.Unlock()
 		active := map[string]bool{}
 		for provider, s := range sites {
@@ -179,7 +197,7 @@ func (m *displayManager) handleManager(w http.ResponseWriter, r *http.Request, s
 			s.mu.Unlock()
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"active": active, "track": title, "removable": removablePath() != ""})
+		_ = json.NewEncoder(w).Encode(map[string]any{"active": active, "library": m.library.view(), "removable": removablePath() != ""})
 		return
 	}
 	if r.Method != "POST" || r.Header.Get("Origin") != m.url || r.Header.Get("X-Audi-Manager") != "1" {
@@ -192,8 +210,30 @@ func (m *displayManager) handleManager(w http.ResponseWriter, r *http.Request, s
 			http.Error(w, err.Error(), 400)
 			return
 		}
-	case "api/clear":
-		m.clearTrack()
+	case "api/select", "api/title", "api/remove", "api/cover":
+		id := r.URL.Query().Get("id")
+		var err error
+		switch name {
+		case "api/select":
+			err = m.library.selectTrack(id)
+		case "api/title":
+			text, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+			if readErr != nil {
+				err = readErr
+			} else {
+				err = m.library.renameTrack(id, string(text))
+			}
+		case "api/remove":
+			err = m.library.removeTrack(id)
+		case "api/cover":
+			err = m.library.setCover(id, http.MaxBytesReader(w, r.Body, maxCoverBytes))
+		}
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+	case "api/rescan":
+		m.library.scanMod()
 	case "api/exit":
 		w.WriteHeader(http.StatusNoContent)
 		_ = http.NewResponseController(w).Flush()
@@ -246,52 +286,12 @@ func (m *displayManager) addTrack(w http.ResponseWriter, r *http.Request) error 
 	return m.saveTrack(decoded, http.MaxBytesReader(w, r.Body, 80*1024*1024))
 }
 
-func (m *displayManager) saveTrack(decoded string, input io.Reader) error {
-	decoded = filepath.Base(strings.ReplaceAll(decoded, "\\", "/"))
-	ext := strings.ToLower(filepath.Ext(decoded))
-	switch ext {
-	case ".mp3", ".wav", ".ogg", ".flac", ".m4a", ".opus":
-	default:
-		return fmt.Errorf("Choose an MP3, WAV, FLAC, M4A, Ogg or Opus file.")
-	}
-	f, err := os.CreateTemp(m.folder, "track-")
+func (m *displayManager) saveTrack(name string, input io.Reader) error {
+	entry, err := m.library.importTrack(name, input)
 	if err != nil {
-		return fmt.Errorf("Could not prepare the audio file.")
+		return err
 	}
-	defer f.Close()
-	defer func() { _ = os.Remove(f.Name()) }()
-	bytes, err := io.Copy(f, io.LimitReader(input, 80*1024*1024+1))
-	if err != nil || bytes < 16 || bytes > 80*1024*1024 {
-		return fmt.Errorf("Could not load the audio file. The limit is 80 MB.")
-	}
-	if err = f.Close(); err != nil {
-		return fmt.Errorf("Could not save temporary audio.")
-	}
-	revision := filepath.Base(f.Name())
-	playback := filepath.Join(m.folder, revision+ext)
-	if err = os.Rename(f.Name(), playback); err != nil {
-		return fmt.Errorf("Could not prepare the audio file.")
-	}
-	m.mu.Lock()
-	old := m.track
-	m.track = playback
-	m.title = strings.TrimSuffix(decoded, filepath.Ext(decoded))
-	m.revision = revision
-	m.mu.Unlock()
-	if old != "" {
-		_ = os.Remove(old)
-	}
-	return nil
-}
-
-func (m *displayManager) clearTrack() {
-	m.mu.Lock()
-	track := m.track
-	m.track, m.title, m.revision = "", "", ""
-	m.mu.Unlock()
-	if track != "" {
-		_ = os.Remove(track)
-	}
+	return m.library.selectTrack(entry.ID)
 }
 
 func (m *displayManager) handleGuest(w http.ResponseWriter, r *http.Request) {
@@ -301,18 +301,12 @@ func (m *displayManager) handleGuest(w http.ResponseWriter, r *http.Request) {
 	case "music.html", "music.js", "manager.css":
 		http.ServeFileFS(w, r, managerFiles, "ui/"+name)
 	case "state":
-		m.mu.RLock()
-		defer m.mu.RUnlock()
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"title": m.title, "revision": m.revision})
+		_ = json.NewEncoder(w).Encode(m.library.view())
 	case "audio":
-		m.mu.RLock()
-		defer m.mu.RUnlock()
-		if m.track == "" || r.URL.Query().Get("id") != m.revision {
-			http.NotFound(w, r)
-			return
-		}
-		http.ServeFile(w, r, m.track)
+		m.library.serveFile(w, r, false)
+	case "cover":
+		m.library.serveFile(w, r, true)
 	default:
 		http.NotFound(w, r)
 	}

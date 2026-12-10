@@ -1447,6 +1447,12 @@ M.mediaNavigate = function(query,typing)
   if typing==true and page~="browser" then return end
   obj:queueGameEngineLua(string.format("extensions.audie5MediaRelay.navigate(%d,%q,%s)",obj:getID(),query,tostring(typing==true)))
 end
+M.mediaKey = function(kind,text)
+  if (page~="browser" and page~="youtube" and page~="bilibili") or (electrics.values.ignitionLevel or 0)<1 then return end
+  if kind~="type" and kind~="enter" and kind~="backspace" then return end
+  if type(text)~="string" or #text>16 or text:find("[%z\1-\31]") then return end
+  obj:queueGameEngineLua(string.format("extensions.audie5MediaRelay.key(%d,%q,%q)",obj:getID(),kind,text))
+end
 M.requestSteamProfile = function(request)
   if (electrics.values.ignitionLevel or 0) < 1 or page ~= "media" then return end
   if type(request)~="number" or not (request>=1 and request<=2147483647) then return end

@@ -183,3 +183,66 @@ func TestBrowserDestination(t *testing.T) {
 		t.Fatal("public site was rejected")
 	}
 }
+
+func TestBrowserKeyboardFocus(t *testing.T) {
+	if findBrowser() == "" {
+		t.Skip("Chromium browser not installed")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<!doctype html><input id=audi-key-test>"))
+	}))
+	defer fixture.Close()
+	r := &relay{provider: "browser", musicURL: fixture.URL + "/", ready: make(chan struct{})}
+	defer func() { cancel(); r.browsers.Wait() }()
+	r.start(ctx)
+	var browser context.Context
+	for browser == nil && ctx.Err() == nil {
+		r.mu.Lock()
+		problem := r.problem
+		if r.session != nil {
+			browser = r.session.ctx
+		}
+		r.mu.Unlock()
+		if problem != "" {
+			t.Fatal(problem)
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if browser == nil {
+		t.Fatal("browser did not start")
+	}
+	if err := chromedp.Run(browser, chromedp.Navigate(fixture.URL+"/"), chromedp.Click("#audi-key-test", chromedp.ByQuery)); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(4 * time.Second)
+	focusSeen := false
+	for time.Now().Before(deadline) {
+		out := httptest.NewRecorder()
+		r.serveFrame(ctx, out, httptest.NewRequest(http.MethodGet, "/frame", nil))
+		if strings.HasSuffix(out.Header().Get("X-Audi-Edit"), ",true") {
+			focusSeen = true
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !focusSeen {
+		var details string
+		_ = chromedp.Run(browser, chromedp.Evaluate(`typeof window.audie5TextFocus + ":" + document.activeElement.id`, &details))
+		t.Fatalf("no keyboard-open signal (%s)", details)
+	}
+	out := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/input", strings.NewReader(`{"type":"type","query":"abc 123"}`))
+	r.serveInput(out, request)
+	if out.Code != 204 {
+		t.Fatalf("input status: %d %s", out.Code, out.Body.String())
+	}
+	var value string
+	if err := chromedp.Run(browser, chromedp.Value("#audi-key-test", &value, chromedp.ByQuery)); err != nil {
+		t.Fatal(err)
+	}
+	if value != "abc 123" {
+		t.Fatalf("keyboard input = %q", value)
+	}
+}

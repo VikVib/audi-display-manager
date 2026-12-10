@@ -1,32 +1,54 @@
 # Audi Display Manager
 
-Desktop companion for the Audi E5 Sportback mod for BeamNG.drive. It adds a browser to the driver’s display and plays local music files in the car. The Audi E5 vehicle mod is by Poppukorn and is distributed separately.
+Desktop companion for Poppukorn’s Audi E5 Sportback mod for BeamNG.drive.
+It adds an in-car browser and a music library. The base vehicle is distributed
+separately.
 
-## Downloads
-
-Use the [latest release](https://github.com/VikVib/audi-display-manager/releases/latest) for Windows and Linux.
+## Install
 
 | Platform | Setup |
 | --- | --- |
-| Windows x64 | Run the installer. **Start with BeamNG** is enabled on a fresh install and can be turned off in Settings. |
+| Windows x64 | Run the setup EXE. **Start with BeamNG** can be changed in setup or Settings. |
 | Linux x64 | Extract the archive and run `./audi-display-manager`. The app opens in a dedicated browser window. |
 
-Install Chrome, Chromium, or Edge if your system has no compatible browser. The manager uses a temporary guest profile and binds its relay to localhost. Local tracks are copied for the session.
+Install a desktop package of Chrome, Chromium, or Edge if needed. The manager
+uses a temporary guest profile and listens only on localhost. Windows setup
+can ask to recycle older Audi ZIPs when it finds multiple copies. It shows
+which copy it will keep and waits for confirmation.
 
-## Audi E5 integration
+## Update the Audi cockpit
 
-The release includes the cockpit update. If your Audi version already has the **Browser** and **Display Manager** tiles, you can skip the update. Otherwise, extract the cockpit update and run this with Python 3:
+Extract the cockpit update and run this with Python 3:
 
 ```sh
 python apply-cockpit.py "audie5_cdc.zip" "audie5_cdc_updated.zip"
 ```
 
-Use the updated ZIP in BeamNG’s Mods folder and disable the older copy. Keep the original ZIP as a backup.
+The source filename can be anything. Use the resulting ZIP in BeamNG’s Mods
+folder. Keep the original ZIP as a backup and enable only one copy in BeamNG.
 
-Open **Apps → Browser** in the Audi to enter a public HTTPS address or search. YouTube and Bilibili have their own tiles. To play a local track, select the file in the desktop app and open **Apps → Display Manager** in the car.
+## Browser and music
+
+Open **Apps → Browser** on the Audi’s screen. Use **Address** for a public HTTPS
+URL. Tap a text box on a page to open the keyboard. YouTube and Bilibili still
+have separate tiles.
+
+In the desktop app’s **Music** tab you can import files or a folder, edit track
+titles, add JPEG or PNG covers, and remove entries. Open **Apps → Display
+Manager** on the dash to browse and play the library. The manager identifies
+the Audi by the contents of its ZIP, so renaming it is fine. If you have moved
+your BeamNG user folder, set `BEAMNG_USERFOLDER` to its root before launching
+the manager.
+
+Imported tracks are stored in the manager’s library. Removing an imported
+track deletes that copy. Removing a bundled Audi track hides it in the
+manager’s library. The vehicle ZIP and the original audio files stay intact.
 
 ## Build from source
 
-Use Go 1.24 or newer. On Windows, run `pwsh -File build-native.ps1`. On Linux, run `sh build-linux.sh`. Build output goes to `release/`.
+Use Go 1.24 or newer. On Windows, run `pwsh -File build-native.ps1`. On Linux,
+run `sh build-linux.sh`. Output goes to `release/`.
 
-The desktop source is under `relay/` and the cockpit integration under `mod/`. See [LICENSE](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.txt) for the manager source and its dependencies.
+The desktop source is under `relay/` and the cockpit integration under
+`mod/`. See [LICENSE](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.txt)
+for the manager source and its dependencies.

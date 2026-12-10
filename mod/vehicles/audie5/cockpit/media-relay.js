@@ -1,7 +1,6 @@
 function createMediaRelay(send) {
   const image=document.getElementById("media-frame");
   const status=document.getElementById("offline-app-status");
-  const search=document.getElementById("media-search-toggle");
   const toolbar=document.getElementById("media-toolbar");
   const addressControls=toolbar.querySelectorAll("[data-web-control]");
   const submit=document.getElementById("media-submit");
@@ -15,16 +14,39 @@ function createMediaRelay(send) {
   let cabinVolume=1;
 
   const keys=document.getElementById("media-keys");
-  for (const [action,label] of [
-    ...Array.from("1234567890qwertyuiopasdfghjklzxcvbnm-./:?&=_#%@+",key=>[key,key]),
-    ["shift","Shift"],["space","Space"],["delete","⌫"]
-  ]) {
-    const key=document.createElement("button");
-    key.type="button";
-    key.dataset.action="media_key_"+action;
-    key.textContent=label;
-    if (action==="delete") key.setAttribute("aria-label","Backspace");
-    keys.append(key);
+  const rows=[
+    Array.from("1234567890"), Array.from("qwertyuiop"), Array.from("asdfghjkl"),
+    ["shift",...Array.from("zxcvbnm"),"delete"],
+    [".","/","-","@",":","?","&","space","enter"]
+  ];
+  const labels={shift:"Shift",space:"Space",delete:"⌫",enter:"Enter"};
+  const letters=[];
+  let shiftKey;
+
+  for (const [index,row] of rows.entries()) {
+    const line=document.createElement("div");
+    line.className="keyboard-row keyboard-row-"+index;
+    for (const value of row) {
+      const button=document.createElement("button");
+      button.type="button";
+      button.dataset.action="media_key_"+value;
+      button.dataset.key=value;
+      button.textContent=labels[value] || value;
+      if (value==="delete") button.setAttribute("aria-label","Backspace");
+      if (value==="shift") shiftKey=button;
+      if (/^[a-z]$/.test(value)) letters.push(button);
+      line.append(button);
+    }
+    keys.append(line);
+  }
+
+  function setShift(active) {
+    shift=active;
+    shiftKey.setAttribute("aria-pressed",String(active));
+    for (const button of letters) {
+      const letter=button.dataset.key;
+      button.textContent=active ? letter.toUpperCase() : letter;
+    }
   }
 
   function closeKeyboard() {
@@ -32,6 +54,14 @@ function createMediaRelay(send) {
     editingPage=false;
     keyboard.hidden=true;
     inputLabel.textContent="";
+    if (shift) setShift(false);
+  }
+
+  function showKeyboard(forPage) {
+    editingPage=forPage;
+    keyboard.hidden=false;
+    submit.hidden=forPage;
+    inputLabel.textContent=forPage ? "Website input" : query || "Address or search";
   }
 
   function showError(message) {
@@ -91,8 +121,6 @@ function createMediaRelay(send) {
     image.removeAttribute("src");
     image.hidden=true;
     toolbar.hidden=true;
-    search.textContent=active==="browser" ? "Address" : "Search";
-    submit.textContent=active==="browser" ? "Go" : "Search";
     addressControls.forEach(control=>{control.hidden=active!=="browser";});
     closeKeyboard();
     status.hidden=true;
@@ -109,11 +137,15 @@ function createMediaRelay(send) {
       showError(data.error);
       return;
     }
+    if (typeof data.edit==="string") {
+      if (data.focused && (keyboard.hidden || editingPage)) showKeyboard(true);
+      else if (!data.focused && editingPage) closeKeyboard();
+    }
     playAudio(data.pcm);
     if (typeof data.jpeg!=="string" || data.jpeg.length>175000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.jpeg)) return;
     image.src="data:image/jpeg;base64,"+data.jpeg;
     image.hidden=false;
-    toolbar.hidden=open==="music";
+    toolbar.hidden=open!=="browser";
     status.hidden=true;
   }
 
@@ -123,43 +155,46 @@ function createMediaRelay(send) {
   }
 
   function key(action) {
-    if (!open || toolbar.hidden) return;
+    if (!open || open==="music") return;
+    if (action==="media_close_keyboard") {
+      closeKeyboard();
+      return;
+    }
     if (open==="browser" && ["media_back","media_reload","media_home"].includes(action)) {
       closeKeyboard();
       send("mediaInput("+JSON.stringify(action.slice(6))+",0,0,0)");
       return;
     }
-    if (action==="media_keyboard" || action==="media_type") {
-      const typing=action==="media_type";
-      if (!keyboard.hidden && editingPage!==typing) closeKeyboard();
-      if (keyboard.hidden) {
-        editingPage=typing;
-        submit.textContent=typing ? "Insert" : open==="browser" ? "Go" : "Search";
-        keyboard.hidden=false;
-        inputLabel.textContent=keyboardHint();
-      } else {
-        closeKeyboard();
-      }
-    } else if (!keyboard.hidden && action==="media_submit") {
-      const words=query.trim();
-      if (words && send("mediaNavigate("+JSON.stringify(words)+","+String(editingPage)+")")) closeKeyboard();
-    } else if (!keyboard.hidden && action.startsWith("media_key_")) {
-      const value=action.slice("media_key_".length);
-      if (value==="delete") query=query.slice(0,-1);
-      else if (value==="shift") {
-        shift=!shift;
-        const key=keys.querySelector("[data-action='media_key_shift']");
-        key.setAttribute("aria-pressed",String(shift));
-      } else if (query.length<256 && (value==="space" || value.length===1)) {
-        query+=value==="space" ? " " : shift ? value.toUpperCase() : value;
-      }
-      inputLabel.textContent=query || keyboardHint();
+    if (action==="media_address" && open==="browser") {
+      if (!keyboard.hidden && !editingPage) closeKeyboard();
+      else showKeyboard(false);
+      return;
     }
-  }
-
-  function keyboardHint() {
-    if (editingPage) return "Text for selected field";
-    return {browser:"Address or search",youtube:"Search YouTube",bilibili:"Search Bilibili"}[open];
+    if (keyboard.hidden) return;
+    const value=action.startsWith("media_key_") ? action.slice(10) : action==="media_submit" ? "enter" : "";
+    if (!value) return;
+    if (value==="shift") {
+      setShift(!shift);
+      return;
+    }
+    const text=value==="space" ? " " : shift ? value.toUpperCase() : value;
+    if (editingPage) {
+      if (value==="enter") {
+        send('mediaKey("enter","")');
+        closeKeyboard();
+      } else if (value==="delete") {
+        send('mediaKey("backspace","")');
+      } else {
+        send('mediaKey("type",'+JSON.stringify(text)+')');
+      }
+    } else if (value==="enter") {
+      if (query.trim() && send("mediaNavigate("+JSON.stringify(query.trim())+",false)")) closeKeyboard();
+    } else {
+      if (value==="delete") query=query.slice(0,-1);
+      else if (query.length<256) query+=text;
+      inputLabel.textContent=query || "Address or search";
+    }
+    if (shift && value.length===1) setShift(false);
   }
 
   return {image,setOpen,setFrame,input,key,volume};

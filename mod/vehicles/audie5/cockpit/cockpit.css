@@ -142,10 +142,16 @@
 .media-search-row{display:flex;gap:8px;margin-bottom:8px}
 #media-query{flex:1;min-width:0;overflow:hidden;padding:7px 10px;border-radius:6px;
   background:#0b0f18;white-space:nowrap;text-overflow:ellipsis}
-#media-keys{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
+#media-keys{display:grid;gap:4px}
+.keyboard-row{display:flex;justify-content:center;gap:4px}
+.keyboard-row button{flex:1}
+.keyboard-row-2{padding:0 3%}
+.keyboard-row-3{padding:0 2%}
+#media-keys button[data-key="space"]{flex:4}
+#media-keys button:is([data-key="shift"],[data-key="enter"],[data-key="delete"]){flex:1.55;background:#455372}
+#media-keys button[aria-pressed="true"]{background:#a9c8ea;color:#132032}
 #media-keyboard button{min-height:31px;padding:4px 10px;border-radius:5px;background:#303b50;color:#fff}
 #media-keyboard button:is(:hover,.is-pressed),#media-toolbar button:is(:hover,.is-pressed){background:#596b8a}
-#media-keys [data-action="media_key_space"]{grid-column:span 4}
 @keyframes offline-app-open{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){#offline-app{animation:none}}
 

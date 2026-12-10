@@ -66,8 +66,8 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 	defer runtime.UnlockOSThread()
 	branding.SetAppID("AudiE5.DisplayManager")
 	var window *walk.MainWindow
-	var status, track, feedback, browserStatus, youtubeStatus, biliStatus *walk.Label
-	var appsPage, musicPage, settingsPage *walk.Composite
+	var status, feedback, browserStatus, youtubeStatus, biliStatus *walk.Label
+	var appsPage, settingsPage, libraryPage *walk.Composite
 
 	exe, _ := os.Executable()
 	installed := wininstall.IsInstalledExe(exe)
@@ -76,8 +76,6 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 	if icon != nil {
 		defer icon.Dispose()
 	}
-	add := branding.Button{Text: "Add music", Width: 124, Icon: appButtonIcon("add"), Primary: true}
-	clear := branding.Button{Text: "Clear", Width: 84, Icon: appButtonIcon("trash"), Click: func() { manager.clearTrack() }}
 	remove := branding.Button{Text: "Uninstall", Width: 108, Icon: appButtonIcon("trash"), Hidden: !installed}
 	appsTab := branding.Button{Text: "Apps", Width: 108, Icon: appButtonIcon("play"), Primary: true}
 	musicTab := branding.Button{Text: "Music", Width: 100, Icon: appButtonIcon("music")}
@@ -95,14 +93,15 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 	browserRetry := branding.Button{Text: "Retry", Width: 74, Click: func() { retry("browser") }}
 	show := func(page *walk.Composite) {
 		appsPage.SetVisible(page == appsPage)
-		musicPage.SetVisible(page == musicPage)
+		if libraryPage != nil {
+			libraryPage.SetVisible(page == libraryPage)
+		}
 		settingsPage.SetVisible(page == settingsPage)
 		appsTab.SetSelected(page == appsPage)
-		musicTab.SetSelected(page == musicPage)
+		musicTab.SetSelected(page == libraryPage)
 		settingsTab.SetSelected(page == settingsPage)
 	}
 	appsTab.Click = func() { show(appsPage) }
-	musicTab.Click = func() { show(musicPage) }
 	settingsTab.Click = func() { show(settingsPage) }
 
 	panel := SolidColorBrush{Color: branding.Panel}
@@ -116,36 +115,8 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 			walk.MsgBox(window, "Audi Display Manager", err.Error(), walk.MsgBoxOK|walk.MsgBoxIconError)
 		}
 	}
-	add.Click = func() {
-		dialog := walk.FileDialog{Title: "Add music", Filter: "Audio files (*.mp3;*.wav;*.flac;*.m4a;*.ogg;*.opus)|*.mp3;*.wav;*.flac;*.m4a;*.ogg;*.opus"}
-		selected, err := dialog.ShowOpen(window)
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !selected {
-			return
-		}
-		add.SetEnabled(false)
-		_ = feedback.SetText("Preparing audio…")
-		go func() {
-			input, err := os.Open(dialog.FilePath)
-			if err == nil {
-				err = manager.saveTrack(dialog.FilePath, input)
-				_ = input.Close()
-			}
-			select {
-			case <-done:
-				return
-			default:
-				window.Synchronize(func() {
-					add.SetEnabled(true)
-					_ = feedback.SetText("")
-					fail(err)
-				})
-			}
-		}()
-	}
+	library := newLibraryPanel(manager.library, &window, done, fail)
+	musicTab.Click = func() { library.music.scanMod(); library.reload(); show(library.page) }
 	remove.Click = func() {
 		if !confirmRemoval(window) {
 			return
@@ -165,7 +136,7 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 	if err := (MainWindow{
 		AssignTo: &window, Title: "Audi Display Manager", Icon: icon,
 		Background: SolidColorBrush{Color: branding.Background},
-		Font:       primary, MinSize: Size{Width: 608, Height: 350}, Size: Size{Width: 654, Height: 375},
+		Font:       primary, MinSize: Size{Width: 608, Height: 462}, Size: Size{Width: 670, Height: 515},
 		Layout: VBox{Margins: Margins{Left: 22, Top: 20, Right: 22, Bottom: 18}, Spacing: 10},
 		Children: []Widget{
 			Label{Text: "Audi Display Manager", Font: title, TextColor: branding.Text},
@@ -188,16 +159,7 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 					biliRetry.Widget(),
 				}},
 			}},
-			Composite{AssignTo: &musicPage, Visible: false, Background: panel, MaxSize: Size{Height: 160}, Layout: VBox{Margins: Margins{Left: 16, Top: 13, Right: 16, Bottom: 15}, Spacing: 8}, Children: []Widget{
-				Label{Text: "Music", Font: section, TextColor: branding.Text},
-				Composite{Background: panel, MaxSize: Size{Height: 36}, Layout: HBox{MarginsZero: true, Spacing: 9}, Children: []Widget{
-					Label{AssignTo: &track, Text: "No music selected", EllipsisMode: EllipsisEnd, NoPrefix: true, TextColor: branding.Muted, StretchFactor: 1, MinSize: Size{Width: 140}},
-					Composite{Background: panel, MinSize: Size{Width: 216}, MaxSize: Size{Width: 216}, Layout: HBox{MarginsZero: true, Spacing: 8}, Children: []Widget{
-						clear.Widget(),
-						add.Widget(),
-					}},
-				}},
-			}},
+			library.widget(),
 			Composite{AssignTo: &settingsPage, Visible: false, Background: panel, MaxSize: Size{Height: 85}, Layout: HBox{Margins: Margins{Left: 16, Top: 13, Right: 16, Bottom: 13}, Spacing: 10}, Children: []Widget{
 				Composite{Visible: installed, Background: panel, Layout: HBox{MarginsZero: true, Spacing: 8}, Children: []Widget{
 					autoStart.Widget("Start with BeamNG"),
@@ -214,15 +176,14 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 	}
 	branding.DarkTitle(window.Handle())
 
+	libraryPage = library.page
+	library.init()
 	autoStart.Init()
-	for _, button := range []*branding.Button{&add, &clear, &remove, &appsTab, &musicTab, &settingsTab, &browserRetry, &youtubeRetry, &biliRetry} {
+	for _, button := range []*branding.Button{&remove, &appsTab, &musicTab, &settingsTab, &browserRetry, &youtubeRetry, &biliRetry} {
 		button.Init()
 	}
 
 	refresh := func() {
-		manager.mu.RLock()
-		title := manager.title
-		manager.mu.RUnlock()
 		statusText := "Audi E5 disconnected"
 		for _, row := range []struct {
 			id     string
@@ -258,13 +219,8 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 				break
 			}
 		}
-		shown := title
-		if shown == "" {
-			shown = "No music selected"
-		}
 		_ = status.SetText(statusText)
-		_ = track.SetText(shown)
-		clear.SetEnabled(title != "")
+
 	}
 	refresh()
 	go func() {
