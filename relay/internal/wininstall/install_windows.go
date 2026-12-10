@@ -20,7 +20,7 @@ import (
 )
 
 const Name = "Audi Display Manager"
-const version = "1.0.0"
+const version = "1.0.1"
 const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\AudiDisplayManager`
 
 func AppPath() (string, error) {
@@ -120,7 +120,7 @@ func shortcutTarget(path string) (string, error) {
 	return target, err
 }
 
-func Install(payload []byte, desktop, autoStart bool) (string, error) {
+func Install(payload []byte, desktop, autoStart bool, approveClose func() bool) (string, error) {
 	target, err := AppPath()
 	if err != nil {
 		return "", err
@@ -154,11 +154,17 @@ func Install(payload []byte, desktop, autoStart bool) (string, error) {
 	if err = stopWatcher(); err != nil {
 		return "", err
 	}
-	if err = windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH); err != nil {
-		if AutoStartEnabled() {
+	finished := false
+	defer func() {
+		if !finished && AutoStartEnabled() {
 			_ = startWatcher(target)
 		}
-		return "", fmt.Errorf("could not update the application; close Audi Display Manager and try again: %w", err)
+	}()
+	if err = closeManagersForUpdate(target, approveClose); err != nil {
+		return "", err
+	}
+	if err = replaceManagerFile(from, to); err != nil {
+		return "", fmt.Errorf("could not replace %s: %w", target, err)
 	}
 	if err = register(target, len(payload)); err != nil {
 		return target, err
@@ -179,7 +185,11 @@ func Install(payload []byte, desktop, autoStart bool) (string, error) {
 			return target, err
 		}
 	}
-	return target, SetAutoStart(autoStart)
+	if err = SetAutoStart(autoStart); err != nil {
+		return target, err
+	}
+	finished = true
+	return target, nil
 }
 
 func register(target string, bytes int) error {

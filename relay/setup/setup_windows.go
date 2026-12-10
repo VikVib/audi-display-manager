@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	_ "embed"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -73,10 +74,17 @@ func runSetup() error {
 		payload, err := unpackApp()
 		var path string
 		if err == nil {
-			path, err = wininstall.Install(payload, shortcut.Checked, autoStart.Checked)
+			path, err = wininstall.Install(payload, shortcut.Checked, autoStart.Checked, func()bool{
+				return walk.MsgBox(window,"Audi Display Manager is open","Close Audi Display Manager to install the update? Media in the car will disconnect until the manager reopens.",
+					walk.MsgBoxYesNo|walk.MsgBoxDefButton2|walk.MsgBoxIconQuestion)==win.IDYES
+			})
 		}
 		install.SetEnabled(true)
 		cancel.SetEnabled(true)
+		if errors.Is(err,wininstall.ErrUpdateCanceled) {
+			_ = status.SetText("")
+			return
+		}
 		if err != nil {
 			_ = status.SetText("Installation couldn’t finish")
 			walk.MsgBox(window, "Audi Display Manager Setup", err.Error(), walk.MsgBoxOK|walk.MsgBoxIconError)
