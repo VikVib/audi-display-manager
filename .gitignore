@@ -1,0 +1,4 @@
+release/
+*.syso
+relay/setup/manager.exe.gz
+__pycache__/

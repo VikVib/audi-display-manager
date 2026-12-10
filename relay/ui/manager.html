@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audi Display Manager</title>
+  <link rel="icon" href="icons/car.png">
+  <link rel="stylesheet" href="manager.css">
+  <script defer src="manager.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div><img src="icons/car.png" alt=""><h1>Audi Display Manager</h1></div>
+    <p id="connection" role="status">Waiting for the Audi E5</p>
+  </header>
+  <main>
+    <nav class="tabs" aria-label="Manager views">
+      <button type="button" class="secondary" data-page="apps" aria-pressed="true"><img src="icons/play.png" alt="">Apps</button>
+      <button type="button" class="secondary" data-page="music" aria-pressed="false"><img src="icons/music.png" alt="">Music</button>
+      <button type="button" class="secondary" data-page="settings" aria-pressed="false"><img src="icons/settings.png" alt="">Settings</button>
+    </nav>
+    <section id="page-apps" aria-label="Apps">
+      <div class="sources">
+        <article><span class="source-dot" data-site="browser"></span><h3>Browser</h3></article>
+        <article><span class="source-dot" data-site="youtube"></span><h3>YouTube</h3></article>
+        <article><span class="source-dot" data-site="bilibili"></span><h3>Bilibili</h3></article>
+      </div>
+    </section>
+    <section id="page-music" aria-label="Music" hidden>
+      <div class="track-row">
+        <div class="track"><img src="icons/music.png" alt=""><span id="track">No file selected</span></div>
+        <button id="add"><img src="icons/add.png" alt="">Add music</button>
+        <button id="clear" class="secondary" disabled><img src="icons/trash.png" alt="">Clear</button>
+      </div>
+      <input id="audio" type="file" accept=".mp3,.wav,.ogg,.flac,.m4a,.opus" hidden>
+    </section>
+    <section id="page-settings" aria-label="Settings" hidden>
+      <button id="stop" class="secondary"><img src="icons/trash.png" alt="">Clear session and exit</button>
+      <button id="uninstall" class="secondary" hidden><img src="icons/trash.png" alt="">Uninstall</button>
+    </section>
+    <p id="feedback" aria-live="polite"></p>
+  </main>
+  <dialog id="confirm">
+    <h2 id="confirm-title">Clear this session?</h2>
+    <p id="confirm-description">The manager will stop and remove the temporary music file and browser session.</p>
+    <div class="actions">
+      <button id="cancel" class="secondary" autofocus>Cancel</button>
+      <button id="confirm-stop">Clear and exit</button>
+    </div>
+  </dialog>
+</body>
+</html>

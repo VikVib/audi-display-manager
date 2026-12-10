@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">
+<title>E5 cockpit</title>
+<link rel="stylesheet" href="cockpit.css">
+<link rel="stylesheet" href="ambient-masks.css">
+<div id="display" class="main-display">
+  <aside class="rail" aria-label="Cockpit shortcuts">
+    <img class="rail-art" src="art/rail-shadow.png" alt="">
+    <img class="rail-symbols" src="art/sidebar-user.png" alt="">
+    <time id="clock">--:--</time>
+    <button class="status" data-action="quick" aria-label="Quick settings" aria-expanded="false"></button>
+    <button class="home-key" data-action="home" aria-label="Home"></button>
+    <button class="apps-key" data-action="app_drawer" aria-label="Apps" aria-controls="app-drawer" aria-expanded="false"></button>
+    <button class="rail-defrost" data-action="launch_climate" aria-label="Windshield climate settings"></button>
+    <button class="rail-temperature" data-action="launch_climate" aria-label="Cabin climate settings"></button>
+    <button class="rail-seat" data-action="launch_seat" aria-label="Seat settings"></button>
+  </aside>
+  <nav class="tabs" aria-label="Display pages">
+    <button data-action="home">Home</button><button data-action="apps">Vehicle</button>
+    <button data-action="media">Media</button>
+  </nav>
+  <div class="menu-stage">
+  <div class="driver">
+    <section id="driver-map" class="card map-card" aria-label="Driver map">
+      <div class="map-cutout"><canvas width="365" height="386"></canvas></div>
+      <div class="map-bar" aria-hidden="true"><span data-icon="search"></span><span data-icon="home"></span><span data-icon="pin"></span><span data-icon="layers"></span></div>
+    </section>
+    <section id="driver-media" class="card compact-tuner" aria-label="Music and radio">
+      <button class="compact-title" data-action="launch_radio">FM Radio <span aria-hidden="true">↗</span></button>
+      <div class="tuner-tile compact-tile"><span>FM</span></div>
+      <strong class="compact-frequency">87.9 MHz</strong>
+      <div class="tuner-transport" aria-label="Playback">
+        <button data-action="previous" aria-label="Previous"><span data-icon="previous"></span></button>
+        <button data-action="play" aria-label="Play"><span data-icon="play"></span></button>
+        <button data-action="next" aria-label="Next"><span data-icon="next"></span></button>
+      </div>
+    </section>
+    <section id="driver-tools" class="card tools-card" aria-label="Vehicle controls">
+      <img class="skin" src="art/controls.png" alt="">
+      <div class="tool-head">Vehicle controls <img src="art/media-expand.png" alt=""></div>
+      <div class="tool-grid">
+        <button data-action="panel_cameras"><span data-icon="camera"></span>Cameras</button>
+        <button data-action="lights"><span data-icon="lamp"></span>Lights</button>
+        <button data-action="hazards"><span data-icon="warning"></span>Hazards</button>
+        <button data-action="ambient_settings"><span data-icon="sliders"></span>Settings</button>
+        <button id="self-park" data-action="self_park"><span class="park-glyph">P</span>Park</button>
+      </div>
+      <div class="drive-status"><img src="art/cluster/assist-icon.png" alt=""><b id="drive-status">Standby</b><small id="charge-status">Drive system</small></div>
+    </section>
+  </div>
+  <figure class="vehicle">
+    <figcaption>Vehicle</figcaption>
+    <img src="art/vehicle.png" alt="Silver Audi E5 Sportback">
+  </figure>
+  <div class="passenger">
+    <section class="pass-widget"><h2>Map</h2>
+      <div class="card map-card" aria-label="Passenger map"><div class="map-cutout"><canvas width="290" height="355"></canvas></div></div>
+    </section>
+    <section class="pass-widget"><h2>Music</h2>
+      <section  class="card compact-tuner" aria-label="Music and radio">
+      <button class="compact-title" data-action="launch_radio">FM Radio <span aria-hidden="true">↗</span></button>
+      <div class="tuner-tile compact-tile"><span>FM</span></div>
+      <strong class="compact-frequency">87.9 MHz</strong>
+      <div class="tuner-transport" aria-label="Playback">
+        <button data-action="previous" aria-label="Previous"><span data-icon="previous"></span></button>
+        <button data-action="play" aria-label="Play"><span data-icon="play"></span></button>
+        <button data-action="next" aria-label="Next"><span data-icon="next"></span></button>
+      </div>
+    </section>
+    </section>
+  </div>
+  <section class="radio-card card" aria-labelledby="tuner-title">
+    <div class="tuner-main">
+      <header class="tuner-header">
+        <h2 id="tuner-title">FM Radio</h2>
+        <button id="radio-favorite" class="favorite" data-action="favorite" aria-label="Add to favorites" aria-pressed="false">♡</button>
+      </header>
+      <div class="tuner-tile"><span id="radio-band-label">FM</span></div>
+      <strong id="radio-frequency">87.9 <small>MHz</small></strong>
+      <div class="song tuner-track"></div>
+      <div class="tuner-transport" aria-label="Playback">
+        <button data-action="previous" aria-label="Previous"><span data-icon="previous"></span></button>
+        <button data-action="play" aria-label="Play"><span data-icon="play"></span></button>
+        <button data-action="next" aria-label="Next"><span data-icon="next"></span></button>
+      </div>
+    </div>
+    <div class="radio-directory">
+      <div class="directory-tabs">
+        <button data-action="show_stations" aria-pressed="true">Stations</button>
+        <button data-action="show_favorites" aria-pressed="false">Favorites</button>
+        <button id="radio-tunein" type="button" data-action="tunein" aria-label="TuneIn">
+          <img src="art/apps/tiles/tunein.png" alt="">
+        </button>
+      </div>
+      <div class="radio-presets">
+        <button data-action="preset_1"><strong>87.9</strong><small></small></button>
+        <button data-action="preset_2"><strong>98.5</strong><small></small></button>
+        <button data-action="preset_3"><strong>107.7</strong><small></small></button>
+        <p id="no-favorites" hidden>No favorites yet</p>
+      </div>
+    </div>
+  </section>
+  <section class="media-apps card" aria-label="App shortcuts">
+    <h2>Quick Access</h2>
+    <div class="launcher-grid">
+      <button data-action="map"><img src="art/apps/launcher-navigation.png" alt=""><span>Navigation</span></button>
+      <button data-action="launch_music"><img src="art/apps/launcher-music.png" alt=""><span>Music</span></button>
+      <button data-action="launch_radio"><img src="art/apps/launcher-radio.png" alt=""><span>FM Radio</span></button>
+      <button data-action="panel_cameras"><img src="art/apps/launcher-camera.png" alt=""><span>Cameras</span></button>
+      <button data-action="apps"><img src="art/apps/launcher-vehicle.png" alt=""><span>Vehicle</span></button>
+      <button data-action="launch_climate"><img src="art/apps/launcher-climate.png" alt=""><span>Climate</span></button>
+      <button data-action="launch_charge"><img src="art/apps/launcher-charging.png" alt=""><span>Charging</span></button>
+      <button data-action="launch_sound"><img src="art/apps/launcher-player.png" alt=""><span>Sound</span></button>
+      <button data-action="ambient_settings"><img src="art/apps/launcher-settings.png" alt=""><span>Settings</span></button>
+    </div>
+  </section>
+  <section class="profile-card card" aria-label="Profile">
+    <h2>Profile</h2>
+    <div id="profile-avatar" class="guest-avatar" aria-hidden="true"></div>
+    <strong id="profile-name" dir="auto">Guest</strong>
+  </section>
+  </div>
+  <section id="parking" aria-label="Parking cameras" hidden>
+    <div class="parking-overview">
+      <img id="bird-frame" alt="" hidden>
+      <div class="parking-mask mask-front" hidden><span>Camera not available</span></div>
+      <div class="parking-mask mask-right" hidden><span>Camera not available</span></div>
+      <div class="parking-mask mask-rear" hidden><span>Camera not available</span></div>
+      <div class="parking-mask mask-left" hidden><span>Camera not available</span></div>
+      <canvas id="parking-guides" width="240" height="326" aria-hidden="true"></canvas>
+      <div id="bird-status">Loading overview</div>
+    </div>
+    <div class="parking-detail">
+      <img id="detail-frame" alt="" hidden>
+      <canvas id="reverse-guides" width="624" height="326" aria-hidden="true" hidden></canvas>
+      <div id="camera-status">Loading camera</div>
+    </div>
+    <button class="park-angle view-front" data-action="cam_front" aria-label="Front camera" title="Front camera"></button>
+    <button class="park-angle view-left" data-action="cam_left" aria-label="Left B-pillar camera" title="Left B-pillar camera"></button>
+    <button class="park-angle view-right" data-action="cam_right" aria-label="Right B-pillar camera" title="Right B-pillar camera"></button>
+    <button class="park-angle view-rear" data-action="cam_rear" aria-label="Rear camera" title="Rear camera"></button>
+    <button class="park-angle view-orbit" data-action="cam_orbit" aria-label="3D parking view" title="3D parking view"></button>
+    <div class="parking-actions">
+      <button id="close-parking" data-action="close_camera" aria-label="Close parking cameras">&times;</button>
+    </div>
+  </section>
+  <div id="park-feedback" hidden>
+    <button data-action="stop_self_park" id="park-stop">Stop</button>
+  </div>
+  <div id="boot" aria-hidden="true" hidden>
+    <div class="boot-wash"></div>
+    <div class="boot-word">AUDI</div>
+    <img src="art/vehicle.png" alt="">
+  </div>
+  <section id="map-view" aria-label="Maps" hidden>
+    <canvas id="navigation-map" width="1650" height="326" aria-label="Navigation map"></canvas>
+    <div class="map-controls">
+      <div class="map-tools" aria-label="Map shortcuts">
+        <button data-action="map_search" aria-label="Search nearby places" aria-expanded="false"><span class="map-icon map-icon-search"></span></button>
+        <button data-action="home" aria-label="Return Home"><span class="map-icon map-icon-home"></span></button>
+        <button type="button" disabled aria-label="Map layers"><span class="map-icon map-icon-layers"></span></button>
+        <button type="button" disabled aria-label="Map settings"><span class="map-icon map-icon-settings"></span></button>
+      </div>
+      <section id="map-search" aria-labelledby="map-search-title" hidden>
+        <h2 id="map-search-title">Nearby places</h2>
+        <div id="map-results"></div>
+      </section>
+    </div>
+    <div class="map-camera" aria-label="Map view controls">
+      <button data-action="map_zoom_in" aria-label="Zoom in">+</button>
+      <button data-action="map_zoom_out" aria-label="Zoom out">−</button>
+      <button data-action="map_follow" aria-label="Follow car" aria-pressed="true"><span aria-hidden="true">⌖</span></button>
+    </div>
+    <div id="map-selection" class="map-selection" hidden>
+      <div><strong id="map-place-name"></strong><small id="map-place-type"></small></div>
+      <button data-action="map_set">Set destination</button>
+      <button class="map-primary" data-action="map_drive">Drive there</button>
+      <button data-action="map_dismiss" aria-label="Close destination">&times;</button>
+    </div>
+    <div id="map-route" class="map-route" hidden>
+      <div aria-live="polite"><strong id="map-route-name"></strong><small id="map-route-status"></small></div>
+      <button data-action="map_overview" id="map-fit-route">Overview</button>
+      <button data-action="map_clear" id="map-clear-route">Clear</button>
+    </div>
+    <div id="map-scale" aria-hidden="true"></div>
+  </section>
+  <section id="offline-app" aria-label="App unavailable" hidden>
+    <h2 id="offline-app-code">404</h2>
+    <p id="offline-app-status" role="status" hidden></p>
+    <img id="media-frame" alt="Browser view" draggable="false" hidden>
+    <div id="media-toolbar" hidden>
+      <button type="button" data-web-control data-action="media_back" aria-label="Back">←</button>
+      <button type="button" data-web-control data-action="media_reload" aria-label="Reload">↻</button>
+      <button type="button" data-web-control data-action="media_home">Home</button>
+      <button type="button" data-web-control data-action="media_type">Type</button>
+      <button id="media-search-toggle" type="button" data-action="media_keyboard">Search</button>
+    </div>
+    <section id="media-keyboard" aria-label="On-screen keyboard" hidden>
+      <div class="media-search-row">
+        <div id="media-query" role="status"></div>
+        <button id="media-submit" type="button" data-action="media_submit">Go</button>
+        <button type="button" data-action="media_keyboard" aria-label="Close keyboard">×</button>
+      </div>
+      <div id="media-keys"></div>
+    </section>
+  </section>
+  <section id="app-drawer" aria-label="Apps" hidden>
+    <header class="apps-header">
+      <button data-action="close_apps" aria-label="Close apps">&times;</button>
+    </header>
+    <div id="app-pages"><div id="app-deck"></div></div>
+    <nav id="app-pagination" aria-label="App pages"></nav>
+  </section>
+  <section id="ambient-settings" aria-label="Settings" hidden>
+    <div class="ambient-cabin" id="ambient-cabin" aria-hidden="true"></div>
+    <div class="ambient-scrim"></div>
+    <div class="ambient-panel">
+      <header>
+        <button data-action="close_ambient" aria-label="Close settings">&larr;</button>
+        <h2>Settings</h2>
+        <button id="ambient-power" data-action="ambient_0" aria-pressed="false">Turn off</button>
+      </header>
+      <nav class="ambient-sections" aria-label="Interior settings">
+        <span>Steering Wheel</span>
+        <span>Head-Up Display</span>
+        <span aria-current="page">Ambient Lighting</span>
+        <span>Audi Assistant</span>
+        <span>Audi Smart Island</span>
+        <span>Reading Lights</span>
+      </nav>
+      <div id="ambient-palettes"></div>
+    </div>
+  </section>
+  <section id="quick" class="quick-panel" aria-label="Quick settings" hidden>
+    <img class="quick-art" src="art/quick-access.png" alt="">
+    <div class="quick-grid">
+      <button data-action="panel_display" aria-label="Display" aria-pressed="false"><small>Display</small></button>
+      <button data-action="panel_vehicle" aria-label="Vehicle" aria-pressed="false"><small>Vehicle</small></button>
+      <button data-action="panel_bluetooth" aria-label="Bluetooth" aria-pressed="false"><small>Bluetooth</small></button>
+      <button data-action="panel_airflow" aria-label="Seat airflow" aria-pressed="false"><small>Seat airflow</small></button>
+      <button data-action="panel_wifi" aria-label="Wi-Fi" aria-pressed="false"><small>Wi-Fi</small></button>
+      <button data-action="panel_messages" aria-label="Messages" aria-pressed="false"><small>Messages</small></button>
+      <button data-action="theme" aria-label="Map theme" aria-pressed="false"><small id="theme-name">Map · Auto</small></button>
+      <button data-action="brightness" aria-label="Brightness" aria-pressed="false" class="slider"><i id="brightness-fill"></i><small>Brightness</small></button>
+      <button data-action="panel_park" aria-label="Park assist" aria-pressed="false"><small>Park assist</small></button>
+      <button data-action="panel_hatch" aria-label="Tailgate" aria-pressed="false"><small>Tailgate</small></button>
+      <button data-action="panel_cameras" aria-label="Cameras" aria-pressed="false"><small>Cameras</small></button>
+      <button data-action="panel_charge" aria-label="Charge port" aria-pressed="false"><small>Charge port</small></button>
+      <button data-action="panel_heat" aria-label="Seat heat" aria-pressed="false"><small>Seat heat</small></button>
+      <button data-action="volume" aria-label="Volume" aria-pressed="false" class="slider"><i id="volume-fill"></i><small>Volume</small></button>
+      <button data-action="panel_vent" aria-label="Seat ventilation" aria-pressed="false"><small>Seat ventilation</small></button>
+      <button data-action="panel_seat" aria-label="Seat position" aria-pressed="false"><small>Seat position</small></button>
+      <button data-action="lights" aria-label="Auto lights" aria-pressed="false"><small>Auto lights</small></button>
+      <button data-action="panel_fog" aria-label="Fog lights" aria-pressed="false"><small>Fog lights</small></button>
+      <button data-action="panel_fan" aria-label="Fan speed" aria-pressed="false"><small>Fan speed</small></button>
+    </div>
+  </section>
+  <div id="cockpit-pointer" aria-hidden="true" hidden></div>
+  <audio id="audio" preload="metadata"></audio>
+</div>
+<script src="ambient-palette.js"></script>
+<script src="launcher.js"></script>
+<script src="navigation-map.js"></script>
+<script src="media-relay.js"></script>
+<script src="main.js"></script>
+</html>
