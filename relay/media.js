@@ -5,60 +5,58 @@
   }, {once:true});
 
   const textBox = field => Boolean(field instanceof HTMLElement &&
-    (field.isContentEditable || field.matches("textarea,input:not([type]),input[type=text],input[type=search],input[type=url]")) &&
+    (field.isContentEditable || field.matches("textarea,[role=textbox],input:not([type]),input[type=text],input[type=search],input[type=url],input[type=email],input[type=tel],input[type=number]")) &&
     !field.readOnly && !field.disabled);
+  window.audie5Editable = textBox;
   const reportFocus = () => window.audie5TextFocus(textBox(document.activeElement) ? "1" : "0");
   document.addEventListener("focusin", reportFocus, true);
   document.addEventListener("focusout", () => queueMicrotask(reportFocus), true);
-  document.addEventListener("click", event => {
-    if (textBox(event.target)) reportFocus();
-  }, true);
+  document.addEventListener("click", () => queueMicrotask(reportFocus), true);
 
-  let context, source, sampler, gate, active;
-  function disconnect() {
-    source?.disconnect();
-    sampler?.disconnect();
-    gate?.disconnect();
-    if (sampler) sampler.onaudioprocess = null;
-    source = sampler = gate = active = null;
+  if (location.hostname !== "www.youtube.com") return;
+  const fullscreenStyle = document.createElement("style");
+  fullscreenStyle.textContent = `
+    html.audi-youtube-fullscreen { zoom: 1 !important; overflow: hidden !important; background: #000 !important; }
+    #movie_player.audi-video-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2147483647 !important;
+      margin: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; background: #000; }
+    .audi-video-fullscreen video { object-fit: contain !important; width: 100% !important; height: 100% !important;
+      left: 0 !important; top: 0 !important; }
+    .audi-video-fullscreen .ytp-chrome-bottom { width: calc(100% - 24px) !important; }
+  `;
+  document.addEventListener("DOMContentLoaded", () => document.head.append(fullscreenStyle), {once:true});
+  let expanded;
+  function leaveFullscreen() {
+    if (!expanded) return;
+    expanded.classList.remove("audi-video-fullscreen");
+    document.documentElement.classList.remove("audi-youtube-fullscreen");
+    expanded = null;
+    window.dispatchEvent(new Event("resize"));
   }
-  async function capture(video) {
-    if (!(video instanceof HTMLMediaElement) || typeof video.captureStream !== "function") return;
-    if (active === video) return;
-    const stream = video.captureStream();
-    if (!stream.getAudioTracks().length) {
-      stream.addEventListener("addtrack", event => {
-        if (event.track.kind === "audio" && !video.paused) void capture(video).catch(() => {});
-      }, {once:true});
-      return;
+  function toggleFullscreen(player) {
+    if (!player?.querySelector("video")) return false;
+    if (expanded) {
+      leaveFullscreen();
+      return true;
     }
-
-    disconnect();
-    context ||= new AudioContext({sampleRate:24000});
-    if (context.sampleRate !== 24000) return;
-    void context.resume().catch(() => {});
-    source = context.createMediaStreamSource(stream);
-    sampler = context.createScriptProcessor(1024, 1, 1);
-    gate = context.createGain();
-    gate.gain.value = 0;
-    active = video;
-    sampler.onaudioprocess = event => {
-      if (video.paused || video.ended || video.muted || video.volume === 0) return;
-      const samples = event.inputBuffer.getChannelData(0);
-      let bytes = "";
-      let peak = 0;
-      for (const sample of samples) {
-        const pcm = Math.round(Math.max(-1, Math.min(1, sample)) * 32767);
-        peak = Math.max(peak, Math.abs(pcm));
-        bytes += String.fromCharCode(pcm & 255, (pcm >> 8) & 255);
-      }
-      if (peak) window.audie5VideoAudio(btoa(bytes));
-    };
-    source.connect(sampler);
-    sampler.connect(gate);
-    gate.connect(context.destination);
+    expanded = player;
+    expanded.classList.add("audi-video-fullscreen");
+    document.documentElement.classList.add("audi-youtube-fullscreen");
+    window.dispatchEvent(new Event("resize"));
+    return true;
   }
-  document.addEventListener("playing", event => { void capture(event.target).catch(() => {}); }, true);
-  document.addEventListener("ended", event => { if (event.target === active) disconnect(); }, true);
-  document.addEventListener("pointerdown", () => { if (context?.state === "suspended") void context.resume(); }, true);
+  window.addEventListener("click", event => {
+    const control = event.target.closest?.(".ytp-fullscreen-button");
+    if (control && toggleFullscreen(control.closest("#movie_player"))) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  window.addEventListener("keydown", event => {
+    if (event.key === "Escape" && expanded) leaveFullscreen();
+    else if (event.key.toLowerCase() !== "f" || event.repeat || textBox(document.activeElement) ||
+      !toggleFullscreen(document.querySelector("#movie_player"))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener("yt-navigate-start", leaveFullscreen);
 })();

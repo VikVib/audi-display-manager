@@ -10,8 +10,6 @@ function createMediaRelay(send) {
   let query="";
   let shift=false;
   let editingPage=false;
-  let audioContext,gain,audioTime=0;
-  let cabinVolume=1;
 
   const keys=document.getElementById("media-keys");
   const rows=[
@@ -70,48 +68,6 @@ function createMediaRelay(send) {
     closeKeyboard();
     status.hidden=false;
     status.textContent=message;
-    stopAudio();
-  }
-
-  function stopAudio() {
-    if (audioContext) void audioContext.close().catch(()=>{});
-    audioContext=gain=null;
-    audioTime=0;
-  }
-
-  function volume(value) {
-    cabinVolume=Math.max(0,Math.min(1,value));
-    if (gain) gain.gain.value=cabinVolume;
-  }
-
-  function playAudio(encoded) {
-    if (typeof encoded!=="string" || encoded.length>12000 || typeof AudioContext!=="function") return;
-    try {
-      const bytes=atob(encoded);
-      if (!bytes.length || bytes.length%2) return;
-      if (!audioContext) {
-        audioContext=new AudioContext();
-        gain=audioContext.createGain();
-        gain.gain.value=cabinVolume;
-        gain.connect(audioContext.destination);
-      }
-      if (audioContext.state==="suspended") void audioContext.resume().catch(()=>{});
-      if (audioContext.state!=="running" || audioTime-audioContext.currentTime>.18) return;
-      const buffer=audioContext.createBuffer(1,bytes.length/2,24000);
-      const samples=buffer.getChannelData(0);
-      for (let i=0;i<samples.length;i++) {
-        const pcm=bytes.charCodeAt(2*i) | (bytes.charCodeAt(2*i+1)<<8);
-        samples[i]=((pcm<<16)>>16)/32768;
-      }
-      const source=audioContext.createBufferSource();
-      source.buffer=buffer;
-      source.connect(gain);
-      audioTime=Math.max(audioTime,audioContext.currentTime+.045);
-      source.start(audioTime);
-      audioTime+=buffer.duration;
-    } catch {
-      // Malformed audio should never interrupt video.
-    }
   }
 
   function setOpen(active) {
@@ -124,7 +80,6 @@ function createMediaRelay(send) {
     addressControls.forEach(control=>{control.hidden=active!=="browser";});
     closeKeyboard();
     status.hidden=true;
-    stopAudio();
     if (open) {
       showError("Connecting to Audi Display Manager…");
       if (!send("mediaOpen("+JSON.stringify(open)+")")) showError("This viewer connects from inside BeamNG.");
@@ -141,7 +96,6 @@ function createMediaRelay(send) {
       if (data.focused && (keyboard.hidden || editingPage)) showKeyboard(true);
       else if (!data.focused && editingPage) closeKeyboard();
     }
-    playAudio(data.pcm);
     if (typeof data.jpeg!=="string" || data.jpeg.length>175000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.jpeg)) return;
     image.src="data:image/jpeg;base64,"+data.jpeg;
     image.hidden=false;
@@ -197,5 +151,5 @@ function createMediaRelay(send) {
     if (shift && value.length===1) setShift(false);
   }
 
-  return {image,setOpen,setFrame,input,key,volume};
+  return {image,setOpen,setFrame,input,key};
 }

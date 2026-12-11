@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -93,22 +92,29 @@ func TestWindowsScreencast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range 30 {
-		writer := httptest.NewRecorder()
-		r.serveFrame(ctx, writer, req)
-		if frame := writer.Header().Get("X-Audi-Frame"); frame != "" {
-			req.Header.Set("X-Audi-Frame", frame)
-		}
-		if encoded := writer.Header().Get("X-Audi-Audio"); encoded != "" {
-			bytes, err := base64.StdEncoding.DecodeString(encoded)
-			if err != nil || len(bytes) < audioChunkBytes || len(bytes) > 4*audioChunkBytes {
-				t.Fatal("invalid PCM payload")
-			}
-			t.Logf("Received %d bytes of PCM from the test video", len(bytes))
-			return
-		}
+	var mediaPlaying bool
+	if err := chromedp.Run(browser, chromedp.Poll(`(() => {
+    const video = document.querySelector("video");
+    return Boolean(video && !video.paused && !video.muted && video.volume > 0 && video.currentTime > .1);
+  })()`, &mediaPlaying, chromedp.WithPollingTimeout(4*time.Second))); err != nil || !mediaPlaying {
+		t.Fatalf("unmuted guest browser playback did not start: %v", err)
 	}
-	t.Fatal("no audio reached the relay")
+	if err := chromedp.Run(browser, chromedp.Evaluate(`(() => {
+    const player = document.createElement('div'); player.id = 'movie_player';
+    const button = document.createElement('button'); button.className = 'ytp-fullscreen-button';
+    player.append(document.querySelector('video'), button); document.body.append(player);
+    button.click(); return player.classList.contains('audi-video-fullscreen') &&
+      getComputedStyle(player).position === 'fixed' && getComputedStyle(document.documentElement).zoom === '1';
+  })()`, &mediaPlaying)); err != nil || !mediaPlaying {
+		t.Fatalf("YouTube player did not fill the guest viewport: %v", err)
+	}
+	var restored bool
+	if err := chromedp.Run(browser, chromedp.Evaluate(`(() => {
+    document.querySelector('.ytp-fullscreen-button').click();
+    return !document.documentElement.classList.contains('audi-youtube-fullscreen');
+  })()`, &restored)); err != nil || !restored {
+		t.Fatalf("YouTube player did not leave fullscreen: %v", err)
+	}
 }
 
 func TestDocumentScope(t *testing.T) {

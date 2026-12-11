@@ -125,16 +125,14 @@ local function exchange(connection,now)
     if err=="closed" or (size and #connection.body-last>=size) then
       local body=connection.body:sub(last+1)
       if size and #body~=size then return false,"The local helper returned an incomplete response." end
-      local audio=rawHeaders:match("\r\nX%-Audi%-Audio:%s*([%w+/=]+)")
-      if audio and #audio>12000 then audio=nil end
       local code=tonumber(headers:match("^http/%d%.%d%s+(%d+)"))
       local edit,focused=headers:match("\r\nx%-audi%-edit:%s*(%d+),(%a+)")
 
       if code==200 and headers:find("content-type: image/jpeg",1,true) and body:sub(1,2)=="\255\216" then
         lastFrame=headers:match("\r\nx%-audi%-frame:%s*(%d+)") or "0"
-        return true,body,audio,edit,focused
+        return true,body,edit,focused
       end
-      if code==204 then return true,nil,audio,edit,focused end
+      if code==204 then return true,nil,edit,focused end
       if code==403 then return false,setupMessage end
       if (code==502 or code==503) and #body>0 and #body<=200 then return false,body end
       return false,"The local helper returned an invalid response."
@@ -194,16 +192,16 @@ local function onUpdate()
     end
     request=result
   end
-  local ok,done,body,audio,edit,focused=pcall(exchange,request,now)
+  local ok,done,body,edit,focused=pcall(exchange,request,now)
   if not ok then
     done,body=false,"BeamNG could not use the local helper connection."
   end
   if done==nil then return end
   closeRequest()
-  if done and (body or audio or edit) then
+  if done and (body or edit) then
     if edit then lastEdit=edit end
     lastMessage=nil
-    send(vehicle,{jpeg=body and (mime.b64(body)),pcm=audio,edit=edit,focused=focused=="true"})
+    send(vehicle,{jpeg=body and (mime.b64(body)),edit=edit,focused=focused=="true"})
   elseif not done then
     status(vehicle,body)
   end

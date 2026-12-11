@@ -536,7 +536,6 @@ function updateControls(state) {
   get("brightness-fill").style.width = Math.round(state.brightness / 3 * 100) + "%";
   get("volume-fill").style.width = Math.round(state.volume / 3 * 100) + "%";
   audio.volume = state.volume / 3;
-  mediaRelay.volume(state.volume / 3);
   const [, , id] = tracks[state.track - 1] || tracks[0];
   if (audio.dataset.track !== id) {
     audio.dataset.track = id;

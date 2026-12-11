@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -29,7 +30,13 @@ func main() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	branding.SetAppID("AudiE5.DisplayManager.Setup")
-	if err := runSetup(); err != nil {
+	var err error
+	if len(os.Args) == 2 && os.Args[1] == "--apply-update" {
+		err = applyUpdate()
+	} else {
+		err = runSetup()
+	}
+	if err != nil {
 		walk.MsgBox(nil, "Audi Display Manager Setup", err.Error(), walk.MsgBoxOK|walk.MsgBoxIconError)
 	}
 }
@@ -50,13 +57,29 @@ func unpackApp() ([]byte, error) {
 	return data, nil
 }
 
+func applyUpdate() error {
+	payload, err := unpackApp()
+	if err != nil {
+		return err
+	}
+	path, err := wininstall.Install(payload, false, wininstall.AutoStartPreference(), func() bool { return true })
+	if err != nil {
+		return err
+	}
+	command := exec.Command(path, "--quiet-if-running")
+	if err = command.Start(); err != nil {
+		return err
+	}
+	return command.Process.Release()
+}
+
 func runSetup() error {
 	var window *walk.MainWindow
 	var status *walk.Label
-	install:=branding.Button{Text:"Install",Width:112,Primary:true,Icon:branding.CarImage()}
-	cancel:=branding.Button{Text:"Cancel",Width:94,Click:func(){_=window.Close()}}
+	install := branding.Button{Text: "Install", Width: 112, Primary: true, Icon: branding.CarImage()}
+	cancel := branding.Button{Text: "Cancel", Width: 94, Click: func() { _ = window.Close() }}
 	shortcut := branding.Toggle{Checked: true}
-	autoStart := branding.Toggle{Checked:wininstall.AutoStartPreference()}
+	autoStart := branding.Toggle{Checked: wininstall.AutoStartPreference()}
 	openAfter := branding.Toggle{}
 	icon := branding.Icon()
 	if icon != nil {
@@ -74,14 +97,14 @@ func runSetup() error {
 		payload, err := unpackApp()
 		var path string
 		if err == nil {
-			path, err = wininstall.Install(payload, shortcut.Checked, autoStart.Checked, func()bool{
-				return walk.MsgBox(window,"Audi Display Manager is open","Close Audi Display Manager to install the update? Media in the car will disconnect until the manager reopens.",
-					walk.MsgBoxYesNo|walk.MsgBoxDefButton2|walk.MsgBoxIconQuestion)==win.IDYES
+			path, err = wininstall.Install(payload, shortcut.Checked, autoStart.Checked, func() bool {
+				return walk.MsgBox(window, "Audi Display Manager is open", "Close Audi Display Manager to install the update? Media in the car will disconnect until the manager reopens.",
+					walk.MsgBoxYesNo|walk.MsgBoxDefButton2|walk.MsgBoxIconQuestion) == win.IDYES
 			})
 		}
 		install.SetEnabled(true)
 		cancel.SetEnabled(true)
-		if errors.Is(err,wininstall.ErrUpdateCanceled) {
+		if errors.Is(err, wininstall.ErrUpdateCanceled) {
 			_ = status.SetText("")
 			return
 		}
@@ -92,7 +115,7 @@ func runSetup() error {
 		}
 		offerAudiCleanup(window)
 		if openAfter.Checked {
-			command := exec.Command(path,"--quiet-if-running")
+			command := exec.Command(path, "--quiet-if-running")
 			if err = command.Start(); err != nil {
 				walk.MsgBox(window, "Audi Display Manager Setup", err.Error(), walk.MsgBoxOK|walk.MsgBoxIconError)
 			} else {
@@ -115,7 +138,7 @@ func runSetup() error {
 					shortcut.Widget("Create desktop shortcut"), Label{Text: "Create desktop shortcut", TextColor: branding.Text}, HSpacer{},
 				}},
 				Composite{Background: panel, Layout: HBox{MarginsZero: true, Spacing: 9}, Children: []Widget{
-					autoStart.Widget("Start with BeamNG"), Label{Text:"Start with BeamNG",TextColor:branding.Text},HSpacer{},
+					autoStart.Widget("Start with BeamNG"), Label{Text: "Start with BeamNG", TextColor: branding.Text}, HSpacer{},
 				}},
 				Composite{Background: panel, Layout: HBox{MarginsZero: true, Spacing: 9}, Children: []Widget{
 					openAfter.Widget("Open after installing"), Label{Text: "Open after installing", TextColor: branding.Text}, HSpacer{},
@@ -142,16 +165,22 @@ func runSetup() error {
 }
 
 func offerAudiCleanup(owner walk.Form) {
-	copies:=carmod.Find(carmod.Directories())
-	if len(copies)<2 {return}
-	keep:=copies[0].Path
-	list:=make([]string,0,len(copies)-1)
-	for _,archive:=range copies[1:] {list=append(list,archive.Path)}
-	message:="Keep this Audi archive:\n"+keep+"\n\nMove these other Audi E5 archives to the Recycle Bin?\n"+strings.Join(list,"\n")
-	if walk.MsgBox(owner,"Older Audi E5 copies",message,walk.MsgBoxYesNo|walk.MsgBoxDefButton2|walk.MsgBoxIconQuestion)!=win.IDYES {return}
-	for _,path:=range list {
-		if err:=wininstall.RecycleOldAudiCopy(path,keep);err!=nil {
-			walk.MsgBox(owner,"Audi archive could not be removed",filepath.Base(path)+"\n"+err.Error(),walk.MsgBoxOK|walk.MsgBoxIconWarning)
+	copies := carmod.Find(carmod.Directories())
+	if len(copies) < 2 {
+		return
+	}
+	keep := copies[0].Path
+	list := make([]string, 0, len(copies)-1)
+	for _, archive := range copies[1:] {
+		list = append(list, archive.Path)
+	}
+	message := "Keep this Audi archive:\n" + keep + "\n\nMove these other Audi E5 archives to the Recycle Bin?\n" + strings.Join(list, "\n")
+	if walk.MsgBox(owner, "Older Audi E5 copies", message, walk.MsgBoxYesNo|walk.MsgBoxDefButton2|walk.MsgBoxIconQuestion) != win.IDYES {
+		return
+	}
+	for _, path := range list {
+		if err := wininstall.RecycleOldAudiCopy(path, keep); err != nil {
+			walk.MsgBox(owner, "Audi archive could not be removed", filepath.Base(path)+"\n"+err.Error(), walk.MsgBoxOK|walk.MsgBoxIconWarning)
 		}
 	}
 }

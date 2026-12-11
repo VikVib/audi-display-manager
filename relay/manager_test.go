@@ -77,13 +77,12 @@ func TestMusicPlayer(t *testing.T) {
 	})); err != nil {
 		t.Fatal(err)
 	}
-	for ctx.Err() == nil {
-		writer := httptest.NewRecorder()
-		r.serveFrame(ctx, writer, httptest.NewRequest(http.MethodGet, "/frame", nil))
-		if writer.Header().Get("X-Audi-Audio") != "" {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
+	var playing bool
+	err = chromedp.Run(browser, chromedp.Poll(`(() => {
+    const audio = document.querySelector("audio");
+    return Boolean(audio && !audio.paused && !audio.muted && audio.volume > 0 && audio.currentTime > .1);
+  })()`, &playing, chromedp.WithPollingTimeout(4*time.Second)))
+	if err != nil || !playing {
+		t.Fatalf("Desktop browser did not play the track: %v", err)
 	}
-	t.Fatal("No audio from the music player")
 }

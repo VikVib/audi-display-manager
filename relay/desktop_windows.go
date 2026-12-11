@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"os/exec"
 	"runtime"
 	"time"
 
@@ -67,7 +68,11 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 	branding.SetAppID("AudiE5.DisplayManager")
 	var window *walk.MainWindow
 	var status, feedback, browserStatus, youtubeStatus, biliStatus *walk.Label
-	var appsPage, settingsPage, libraryPage *walk.Composite
+	var appsPage, settingsPage, libraryPage, updatePanel *walk.Composite
+	var updateStatus *walk.Label
+	var availableUpdate *updateRelease
+	var dismissed string
+	var checking bool
 
 	exe, _ := os.Executable()
 	installed := wininstall.IsInstalledExe(exe)
@@ -115,6 +120,85 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 			walk.MsgBox(window, "Audi Display Manager", err.Error(), walk.MsgBoxOK|walk.MsgBoxIconError)
 		}
 	}
+	installUpdate := branding.Button{Text: "Download and install", Width: 172, Primary: true}
+	later := branding.Button{Text: "Later", Width: 78}
+	checkButton := branding.Button{Text: "Check for updates", Width: 150, Hidden: !installed}
+	check := func(manual bool) {
+		if !installed || checking {
+			return
+		}
+		checking = true
+		if manual {
+			_ = feedback.SetText("Checking GitHub for updates…")
+		}
+		go func() {
+			candidate, err := checkUpdate(ctx)
+			window.Synchronize(func() {
+				checking = false
+				if err != nil {
+					if manual {
+						_ = feedback.SetText("Could not check for updates. Try again later.")
+					}
+					return
+				}
+				if candidate == nil {
+					if manual {
+						_ = feedback.SetText("You’re on the latest version.")
+					}
+					return
+				}
+				if manual {
+					_ = feedback.SetText("")
+				}
+				if candidate.Tag == dismissed && !manual {
+					return
+				}
+				availableUpdate = candidate
+				_ = updateStatus.SetText("Version " + candidate.Tag + " is available")
+				updatePanel.SetVisible(true)
+			})
+		}()
+	}
+	checkButton.Click = func() { check(true) }
+	later.Click = func() {
+		if checking {
+			return
+		}
+		if availableUpdate != nil {
+			dismissed = availableUpdate.Tag
+		}
+		updatePanel.SetVisible(false)
+	}
+	installUpdate.Click = func() {
+		if checking || availableUpdate == nil {
+			return
+		}
+		checking = true
+		release := *availableUpdate
+		installUpdate.SetEnabled(false)
+		later.SetEnabled(false)
+		_ = updateStatus.SetText("Downloading " + release.Tag + "…")
+		go func() {
+			path, err := downloadUpdate(ctx, release)
+			window.Synchronize(func() {
+				if err == nil {
+					command := exec.Command(path, "--apply-update")
+					err = command.Start()
+					if err == nil {
+						_ = command.Process.Release()
+						_ = window.Close()
+						return
+					}
+					_ = os.Remove(path)
+				}
+				checking = false
+				installUpdate.SetEnabled(true)
+				later.SetEnabled(true)
+				_ = updateStatus.SetText("The update couldn’t start. Try again.")
+				fail(err)
+			})
+		}()
+	}
 	library := newLibraryPanel(manager.library, &window, done, fail)
 	musicTab.Click = func() { library.music.scanMod(); library.reload(); show(library.page) }
 	remove.Click = func() {
@@ -136,11 +220,16 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 	if err := (MainWindow{
 		AssignTo: &window, Title: "Audi Display Manager", Icon: icon,
 		Background: SolidColorBrush{Color: branding.Background},
-		Font:       primary, MinSize: Size{Width: 608, Height: 462}, Size: Size{Width: 670, Height: 515},
+		Font:       primary, MinSize: Size{Width: 608, Height: 500}, Size: Size{Width: 670, Height: 560},
 		Layout: VBox{Margins: Margins{Left: 22, Top: 20, Right: 22, Bottom: 18}, Spacing: 10},
 		Children: []Widget{
 			Label{Text: "Audi Display Manager", Font: title, TextColor: branding.Text},
 			Label{AssignTo: &status, Text: "Audi E5 disconnected", TextColor: branding.Muted, MinSize: Size{Height: 22}},
+			Composite{AssignTo: &updatePanel, Visible: false, Background: panel, Layout: VBox{Margins: Margins{Left: 16, Top: 12, Right: 16, Bottom: 12}, Spacing: 8}, Children: []Widget{
+				Label{AssignTo: &updateStatus, TextColor: branding.Text, Font: section},
+				Label{Text: "Save your work. Display Manager will restart after the update.", TextColor: branding.Muted},
+				Composite{Background: panel, Layout: HBox{MarginsZero: true, Spacing: 8}, Children: []Widget{installUpdate.Widget(), later.Widget(), HSpacer{}}},
+			}},
 			Composite{MaxSize: Size{Height: 36}, Layout: HBox{MarginsZero: true, Spacing: 8}, Children: []Widget{appsTab.Widget(), musicTab.Widget(), settingsTab.Widget(), HSpacer{}}},
 			Composite{AssignTo: &appsPage, Background: panel, MaxSize: Size{Height: 182}, Layout: VBox{Margins: Margins{Left: 16, Top: 13, Right: 16, Bottom: 13}, Spacing: 10}, Children: []Widget{
 				Composite{Background: panel, MaxSize: Size{Height: 40}, Layout: HBox{MarginsZero: true, Spacing: 12}, Children: []Widget{
@@ -166,6 +255,7 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 					Label{Text: "Start with BeamNG", TextColor: branding.Text},
 				}},
 				HSpacer{},
+				checkButton.Widget(),
 				remove.Widget(),
 			}},
 			VSpacer{},
@@ -179,7 +269,7 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 	libraryPage = library.page
 	library.init()
 	autoStart.Init()
-	for _, button := range []*branding.Button{&remove, &appsTab, &musicTab, &settingsTab, &browserRetry, &youtubeRetry, &biliRetry} {
+	for _, button := range []*branding.Button{&remove, &appsTab, &musicTab, &settingsTab, &browserRetry, &youtubeRetry, &biliRetry, &installUpdate, &later, &checkButton} {
 		button.Init()
 	}
 
@@ -238,6 +328,7 @@ func runDesktop(ctx context.Context, manager *displayManager, sites map[string]*
 			}
 		}
 	}()
+	window.Synchronize(func() { check(false) })
 	window.Run()
 	return nil
 }

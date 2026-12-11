@@ -16,6 +16,17 @@ uses a temporary guest profile and listens only on localhost. Windows setup
 can ask to recycle older Audi ZIPs when it finds multiple copies. It shows
 which copy it will keep and waits for confirmation.
 
+## Update Display Manager on Windows
+
+Installed copies of v1.0.2 and later check GitHub for a newer stable release when the app opens.
+Use **Settings → Check for updates** to check manually. When an update is available, choose
+**Download and install**. The app checks the installer against GitHub’s SHA-256 digest and
+reopens after the update. Install v1.0.2 manually if you’re using an earlier release.
+
+To publish an update, create a stable GitHub release with a higher `vMAJOR.MINOR.PATCH` tag
+and attach `Audi-Display-Manager-Windows-x64-Setup.exe`. Set it as the latest release.
+Keep the app, installer, and manifest version in sync when building it.
+
 ## Update the Audi cockpit
 
 Extract the cockpit update and run this with Python 3:
@@ -31,7 +42,8 @@ folder. Keep the original ZIP as a backup and enable only one copy in BeamNG.
 
 Open **Apps → Browser** on the Audi’s screen. Use **Address** for a public HTTPS
 URL. Tap a text box on a page to open the keyboard. YouTube and Bilibili still
-have separate tiles.
+have separate tiles. Use YouTube’s fullscreen control to fill the in-car viewer.
+Website sound plays through the desktop app on your computer’s audio device.
 
 In the desktop app’s **Music** tab you can import files or a folder, edit track
 titles, add JPEG or PNG covers, and remove entries. Open **Apps → Display

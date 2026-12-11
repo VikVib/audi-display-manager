@@ -37,13 +37,12 @@ import (
 )
 
 const (
-	address         = "127.0.0.1:48158"
-	width           = 786
-	height          = 326
-	browserHome     = "https://duckduckgo.com/"
-	bilibiliHome    = "https://www.bilibili.com/"
-	youtubeHome     = "https://www.youtube.com/"
-	audioChunkBytes = 2048
+	address      = "127.0.0.1:48158"
+	width        = 786
+	height       = 326
+	browserHome  = "https://duckduckgo.com/"
+	bilibiliHome = "https://www.bilibili.com/"
+	youtubeHome  = "https://www.youtube.com/"
 )
 
 //go:embed media.js
@@ -64,7 +63,6 @@ type relay struct {
 	mu           sync.Mutex
 	browsers     sync.WaitGroup
 	frame        []byte
-	audio        []byte
 	sequence     uint64
 	ready        chan struct{}
 	session      *session
@@ -297,7 +295,7 @@ func (r *relay) runBrowser(parent context.Context, s *session) {
 		chromedp.Flag("no-first-run", true), chromedp.Flag("no-default-browser-check", true),
 		chromedp.Flag("disable-sync", true), chromedp.Flag("disable-background-mode", true),
 		chromedp.Flag("disable-gpu", true), chromedp.Flag("disable-accelerated-video-decode", true),
-		chromedp.Flag("mute-audio", true),
+		chromedp.Flag("mute-audio", false),
 		chromedp.Flag("no-sandbox", false),
 		chromedp.Flag("remote-debugging-address", "127.0.0.1"))
 	defer stop()
@@ -337,28 +335,12 @@ func (r *relay) runBrowser(parent context.Context, s *session) {
 				r.mu.Unlock()
 				break
 			}
-			if e.Name != "audie5VideoAudio" || len(e.Payload) != base64.StdEncoding.EncodedLen(audioChunkBytes) {
-				break
-			}
-			block, err := base64.StdEncoding.DecodeString(e.Payload)
-			if err == nil && len(block) == audioChunkBytes {
-				r.mu.Lock()
-				if r.session == s {
-					r.audio = append(r.audio, block...)
-					if len(r.audio) > 4*audioChunkBytes {
-						r.audio = r.audio[audioChunkBytes:]
-					}
-					r.notify()
-				}
-				r.mu.Unlock()
-			}
 		}
 	})
 	fail := time.AfterFunc(28*time.Second, cancel)
 	err = chromedp.Run(ctx,
 		emulation.SetDeviceMetricsOverride(width, height, .8, false),
 		cdpruntime.Enable(),
-		cdpruntime.AddBinding("audie5VideoAudio"),
 		cdpruntime.AddBinding("audie5TextFocus"),
 		fetch.Enable().WithPatterns([]*fetch.RequestPattern{{ResourceType: network.ResourceTypeDocument}}),
 		chromedp.ActionFunc(func(ctx context.Context) error {
@@ -437,7 +419,7 @@ func (r *relay) fail(s *session, problem string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.session == s {
-		r.frame, r.audio, r.session, r.problem = nil, nil, nil, problem
+		r.frame, r.session, r.problem = nil, nil, problem
 		r.notify()
 	}
 }
@@ -446,7 +428,7 @@ func (r *relay) closeBrowser() {
 	if r.session != nil {
 		r.session.cancel()
 	}
-	r.session, r.frame, r.audio, r.problem = nil, nil, nil, ""
+	r.session, r.frame, r.problem = nil, nil, ""
 	r.editSequence++
 	r.editing = false
 	r.notify()
@@ -470,15 +452,10 @@ func (r *relay) serveFrame(ctx context.Context, w http.ResponseWriter, req *http
 		r.mu.Lock()
 		frame, sequence, problem, ready := r.frame, r.sequence, r.problem, r.ready
 		editSeq, editing := r.editSequence, r.editing
-		audio := r.audio
-		r.audio = nil
 		r.mu.Unlock()
 		if problem != "" {
 			http.Error(w, problem, http.StatusServiceUnavailable)
 			return
-		}
-		if len(audio) > 0 {
-			w.Header().Set("X-Audi-Audio", base64.StdEncoding.EncodeToString(audio))
 		}
 		if editSeq != editSince {
 			w.Header().Set("X-Audi-Edit", strconv.FormatUint(editSeq, 10)+","+strconv.FormatBool(editing))
@@ -490,7 +467,7 @@ func (r *relay) serveFrame(ctx context.Context, w http.ResponseWriter, req *http
 			_, _ = w.Write(frame)
 			return
 		}
-		if len(audio) > 0 || editSeq != editSince {
+		if editSeq != editSince {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -538,7 +515,7 @@ func (r *relay) serveInput(w http.ResponseWriter, req *http.Request) {
 		var editable bool
 		err = chromedp.Run(ctx, chromedp.Evaluate(`(() => {
 			const field = document.activeElement;
-			return Boolean(field && !field.readOnly && !field.disabled && (field.isContentEditable || field.matches("textarea,input:not([type]),input[type=text],input[type=search],input[type=url]")));
+			return Boolean(window.audie5Editable?.(field));
 		})()`, &editable))
 		if err == nil && editable {
 			switch t.Type {
